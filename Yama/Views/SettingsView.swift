@@ -12,11 +12,11 @@ struct SettingsView: View {
                     LabeledContent("Username", value: config.username)
                 }
             }
-            if model.musicFolders.count > 1 {
+            if model.libraryFolders.count > 1 {
                 Section("Library") {
                     Picker("Library", selection: $model.musicFolderID) {
                         Text("All Libraries").tag(String?.none)
-                        ForEach(model.musicFolders) { Text($0.name).tag(Optional($0.id)) }
+                        ForEach(model.libraryFolders) { Text($0.name).tag(Optional($0.id)) }
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()

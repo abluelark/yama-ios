@@ -37,15 +37,14 @@ struct ArtistsView: View {
             }
         }
         .refreshable { await load() }
-        .task(id: model.musicFolderID) { await load() }
+        .task(id: "\(model.musicFolderID ?? "all")-\(model.radio.stations.count)") { await load() }
     }
 
     private func load() async {
-        guard let client = model.client else { return }
         isLoading = true
         defer { isLoading = false }
         do {
-            artists = try await client.artists(musicFolderId: model.musicFolderID)
+            artists = try await model.musicArtists()
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription

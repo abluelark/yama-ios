@@ -147,6 +147,11 @@ nonisolated final class SubsonicClient: Sendable {
         return SearchResults(artists: result?.artist ?? [], albums: result?.album ?? [], songs: result?.song ?? [])
     }
 
+    /// OpenSubsonic songLyrics; an empty list when the server has none for the song.
+    func lyrics(songId: String) async throws -> [StructuredLyrics] {
+        try await request("getLyricsBySongId", [("id", songId)], as: LyricsListBody.self).lyricsList?.structuredLyrics ?? []
+    }
+
     /// `startedAt` is when listening began. Submit exactly once: gonic counts submission=false
     /// calls as plays too, and it may return an error after saving the play, so never retry.
     func scrobble(id: String, startedAt: Date) async throws {

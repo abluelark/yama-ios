@@ -17,12 +17,15 @@ struct ConnectView: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .accessibilityLabel("Server address")
                     TextField("Username", text: $username)
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .accessibilityLabel("Username")
                     SecureField("Password", text: $password)
                         .textContentType(.password)
+                        .accessibilityLabel("Password")
                 } footer: {
                     Text("Yama works with gonic and other Subsonic or OpenSubsonic servers.")
                 }

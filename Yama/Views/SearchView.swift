@@ -37,6 +37,7 @@ struct SearchView: View {
                         TrackRow(song: song, isCurrent: player.currentSong?.id == song.id, showsArtwork: true) {
                             player.play(results.songs, startingAt: results.songs.firstIndex(of: song) ?? 0)
                         }
+                        .contextMenu { SongMenu(songs: [song]) }
                     }
                 }
             }
@@ -58,7 +59,7 @@ struct SearchView: View {
 
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespaces)
-        guard text.count >= 2, let client = model.client else {
+        guard text.count >= 2 else {
             results = SearchResults()
             errorMessage = nil
             return
@@ -67,7 +68,7 @@ struct SearchView: View {
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
         do {
-            results = try await client.search(text, musicFolderId: model.musicFolderID)
+            results = try await model.musicSearch(text)
             errorMessage = nil
         } catch is CancellationError {
         } catch {

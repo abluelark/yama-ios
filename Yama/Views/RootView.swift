@@ -8,10 +8,19 @@ struct RootView: View {
     var body: some View {
         if model.client == nil {
             ConnectView()
+        } else if !model.foldersLoaded {
+            // The tabs depend on the libraries (a radio library adds Radio), so wait for them
+            // rather than inserting a tab under the person's finger.
+            ProgressView().task { await model.refreshMusicFolders() }
         } else {
             TabView {
                 Tab("Albums", systemImage: "square.stack") {
                     NavigationStack { AlbumsView() }
+                }
+                if model.radio.folder != nil {
+                    Tab("Radio", systemImage: "dot.radiowaves.left.and.right") {
+                        NavigationStack { RadioView() }
+                    }
                 }
                 Tab("Artists", systemImage: "music.microphone") {
                     NavigationStack { ArtistsView() }
@@ -27,9 +36,11 @@ struct RootView: View {
                 MiniPlayer()
                     .contentShape(.rect)
                     .onTapGesture { showsNowPlaying = true }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("Mini player")
+                    .accessibilityAction(named: "Open Now Playing") { showsNowPlaying = true }
             }
             .sheet(isPresented: $showsNowPlaying) { NowPlayingView() }
-            .task { await model.refreshMusicFolders() }
         }
     }
 }

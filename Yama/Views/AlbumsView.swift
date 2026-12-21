@@ -3,6 +3,7 @@ import SwiftUI
 struct AlbumsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("albums.listType") private var listType: AlbumListType = .newest
+    /// Everything fetched, stations included; `visible` removes them.
     @State private var albums: [Album] = []
     @State private var isLoading = false
     @State private var reachedEnd = false
@@ -10,18 +11,23 @@ struct AlbumsView: View {
 
     private static let pageSize = 60
 
+    /// Filtered when shown, so stations disappear as soon as the radio library has loaded.
+    private var visible: [Album] {
+        model.filtersStations ? albums.filter { !model.radio.excludes($0) } : albums
+    }
+
     var body: some View {
         ScrollView {
-            AlbumGrid(albums: albums) { album in
-                if album.id == albums.last?.id { Task { await loadMore() } }
+            AlbumGrid(albums: visible) { album in
+                if album.id == visible.last?.id { Task { await loadMore() } }
             }
             .padding(.horizontal)
             if isLoading { ProgressView().padding() }
         }
         .overlay {
-            if let errorMessage, albums.isEmpty {
+            if let errorMessage, visible.isEmpty {
                 ContentUnavailableView("Albums could not be loaded", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
-            } else if !isLoading, albums.isEmpty {
+            } else if !isLoading, visible.isEmpty {
                 ContentUnavailableView("No albums", systemImage: "square.stack")
             }
         }
@@ -57,11 +63,16 @@ struct AlbumsView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            let page = try await client.albumList(listType, size: Self.pageSize, offset: albums.count, musicFolderId: model.musicFolderID)
-            // Random lists repeat, so never page them.
-            reachedEnd = page.count < Self.pageSize || listType == .random
-            let known = Set(albums.map(\.id))
-            albums += page.filter { !known.contains($0.id) }
+            // Filter after paging, so a page shortened by removing stations does not end paging.
+            // A page of only stations shows nothing new, so keep going until something does.
+            let before = visible.count
+            while visible.count == before, !reachedEnd {
+                let page = try await client.albumList(listType, size: Self.pageSize, offset: albums.count, musicFolderId: model.musicFolderID)
+                // Random lists repeat, so never page them.
+                reachedEnd = page.count < Self.pageSize || listType == .random
+                // Random lists may repeat albums; the offset still counts every fetched album.
+                albums += page
+            }
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -97,6 +108,7 @@ struct AlbumGrid: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .contextMenu { AlbumMenu(album: album) }
                 .onAppear { onAppear(album) }
             }
         }
