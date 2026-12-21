@@ -4,6 +4,8 @@ import Foundation
 nonisolated struct SubsonicClientError: LocalizedError, Sendable {
     let message: String
     var code: Int?
+    /// The server could not be reached at all, so nothing was received or saved.
+    var isConnectionFailure = false
 
     var errorDescription: String? { message }
 }
@@ -70,7 +72,7 @@ nonisolated final class SubsonicClient: Sendable {
         do {
             (data, response) = try await session.data(from: url(endpoint, parameters))
         } catch {
-            throw SubsonicClientError(message: "Could not reach the server: \(error.localizedDescription)")
+            throw SubsonicClientError(message: "Could not reach the server: \(error.localizedDescription)", isConnectionFailure: true)
         }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw SubsonicClientError(message: "The server returned HTTP \(http.statusCode).")

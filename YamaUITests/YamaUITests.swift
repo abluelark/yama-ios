@@ -72,6 +72,60 @@ final class YamaUITests: XCTestCase {
         snapshot("queue")
     }
 
+    @MainActor func testPlayingOneDisc() throws {
+        let album = app.buttons["Test Album, Test Artist"]
+        guard album.waitForExistence(timeout: 20) else { throw XCTSkip("Needs the fake server's two-disc Test Album.") }
+        album.tap()
+        let more = app.buttons["More for Disc 2: Live"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Play Disc 1: Studio"].exists)
+        snapshot("album-discs")
+
+        more.tap()
+        XCTAssertTrue(app.buttons["Play Next"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Add to Queue"].exists)
+        snapshot("disc-menu")
+        app.buttons["Shuffle disc"].tap()
+        openNowPlaying()
+        let nowPlaying = app.otherElements["Now Playing"]
+        let fromDiscTwo = nowPlaying.staticTexts["Test Song 4"].waitForExistence(timeout: 5)
+            || nowPlaying.staticTexts["Test Song 5"].exists
+        XCTAssertTrue(fromDiscTwo)
+        nowPlaying.buttons["Queue"].tap()
+        XCTAssertTrue(app.navigationBars["Queue"].waitForExistence(timeout: 5))
+        // The queue holds disc 2 only: both of its songs, and none from disc 1.
+        let queue = app.collectionViews["Queue list"]
+        XCTAssertTrue(queue.staticTexts["Test Song 4"].exists)
+        XCTAssertTrue(queue.staticTexts["Test Song 5"].exists)
+        XCTAssertFalse(queue.staticTexts["Test Song 1"].exists)
+        snapshot("disc-queue")
+    }
+
+    @MainActor func testDownloadingAnAlbum() throws {
+        let album = app.buttons["Test Album, Test Artist"]
+        guard album.waitForExistence(timeout: 20) else { throw XCTSkip("Needs the fake server's Test Album.") }
+        album.tap()
+        let download = app.navigationBars.buttons["Download"]
+        XCTAssertTrue(download.waitForExistence(timeout: 10))
+        download.tap()
+        XCTAssertTrue(app.navigationBars.buttons["Remove Download"].waitForExistence(timeout: 30))
+        snapshot("album-downloaded")
+
+        app.tabBars.buttons["Downloads"].tap()
+        let downloaded = app.buttons["Test Album, Test Artist"]
+        XCTAssertTrue(downloaded.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '5 songs'")).firstMatch.exists)
+        snapshot("downloads")
+
+        app.navigationBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Loudness Leveling"].waitForExistence(timeout: 5))
+        snapshot("settings")
+        app.buttons["Remove All Downloads"].tap()
+        app.sheets.buttons["Remove All Downloads"].firstMatch.tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["No downloads"].waitForExistence(timeout: 5))
+    }
+
     // MARK: Helpers
 
     @MainActor private func signIn(server: String) {

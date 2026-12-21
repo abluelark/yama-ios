@@ -55,6 +55,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         var tabs = [albumListTab(.newest, title: "Recent", symbol: "clock", includesShuffle: true)]
         if model.radio.folder != nil { tabs.append(radioTab()) }
+        if !model.downloads.albumList.isEmpty { tabs.append(downloadsTab()) }
         tabs += [
             albumListTab(.recent, title: "Played", symbol: "play.circle"),
             artistsTab(),
@@ -109,6 +110,41 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             }
         }
         return template
+    }
+
+    // MARK: Downloads
+
+    /// Downloaded albums, which play without a connection.
+    private func downloadsTab() -> CPListTemplate {
+        let downloads = model.downloads
+        let items = downloads.albumList.prefix(CPListTemplate.maximumItemCount).map { entry in
+            let item = CPListItem(text: entry.album.name, detailText: entry.album.artistLine, image: placeholder)
+            item.accessoryType = .disclosureIndicator
+            item.handler = { [weak self] _, completion in
+                self?.showSongs(downloads.downloadedSongs(of: entry.id), title: entry.album.name)
+                completion()
+            }
+            loadArtwork(entry.album.coverArt, into: item)
+            return item
+        }
+        let template = CPListTemplate(title: "Downloads", sections: [CPListSection(items: Array(items))])
+        template.tabImage = UIImage(systemName: "arrow.down.circle")
+        template.emptyViewTitleVariants = ["No Downloads"]
+        return template
+    }
+
+    private func showSongs(_ songs: [Song], title: String) {
+        let items = songs.enumerated().map { index, song in
+            let item = CPListItem(text: song.title, detailText: song.artistLine)
+            item.isPlaying = player.currentSong?.id == song.id
+            item.handler = { [weak self] _, completion in
+                self?.player.play(songs, startingAt: index)
+                self?.showNowPlaying()
+                completion()
+            }
+            return item
+        }
+        interfaceController?.pushTemplate(CPListTemplate(title: title, sections: [CPListSection(items: items)]), animated: true, completion: nil)
     }
 
     // MARK: Radio

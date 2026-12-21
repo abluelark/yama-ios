@@ -19,6 +19,7 @@ final class AppModel {
     }
 
     let radio = RadioLibrary()
+    let downloads = DownloadStore()
     @ObservationIgnored private(set) lazy var player = Player(model: self)
     @ObservationIgnored let images = ImageCache()
 
@@ -39,6 +40,15 @@ final class AppModel {
         #endif
         musicFolderID = UserDefaults.standard.string(forKey: Self.folderKey)
         if let config = CredentialStore.load() { client = SubsonicClient(config: config) }
+        // Measure each download's loudness once, so leveling works for it from the first play.
+        downloads.onDownloaded = { [weak self] record, url in
+            Task { [weak self] in
+                guard let self, self.player.leveler.measurement(for: record.id) == nil,
+                      record.song.replayGain?.trackGain == nil,
+                      let measurement = try? await LoudnessMeter.measure(fileAt: url) else { return }
+                self.player.leveler.record(measurement, for: record.id)
+            }
+        }
     }
 
     /// Checks the credentials against the server before saving them.

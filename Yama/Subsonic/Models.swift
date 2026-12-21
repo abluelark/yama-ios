@@ -28,6 +28,14 @@ nonisolated struct Album: Codable, Hashable, Identifiable, Sendable {
     var artistLine: String { displayArtist ?? artist ?? "Unknown Artist" }
 }
 
+/// OpenSubsonic ReplayGain values, in dB and linear peak. gonic reports 0 for missing album values.
+nonisolated struct ReplayGain: Codable, Hashable, Sendable {
+    var trackGain: Double?
+    var albumGain: Double?
+    var trackPeak: Double?
+    var albumPeak: Double?
+}
+
 nonisolated struct ArtistRef: Codable, Hashable, Sendable {
     let id: String
     let name: String?
@@ -54,6 +62,8 @@ nonisolated struct Song: Codable, Hashable, Identifiable, Sendable {
     var suffix: String?
     var contentType: String?
     var albumArtists: [ArtistRef]?
+    var replayGain: ReplayGain?
+    var size: Int?
 
     var artistLine: String { displayArtist ?? artist ?? "Unknown Artist" }
 }

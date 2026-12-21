@@ -77,6 +77,11 @@ final class Player {
     /// position shown comes from the station's clock instead.
     @ObservationIgnored private var joiningLive = false
     @ObservationIgnored private let model: AppModel
+    /// Each library item's loudness processor, by item.
+    @ObservationIgnored private var levelers: [ObjectIdentifier: LevelingProcessor] = [:]
+    @ObservationIgnored private var libraryTask: Task<Void, Never>?
+    @ObservationIgnored private let pendingScrobbles = PendingScrobbles()
+    let leveler = LoudnessLeveler()
 
     init(model: AppModel) {
         self.model = model
@@ -222,6 +227,19 @@ final class Player {
     func setReception(_ mode: ReceptionMode) {
         receptionEngine.setMode(mode)
         reception = mode
+        if isRadio, isPlaying, !joiningLive { flushAheadBuffer() }
+    }
+
+    /// AirPlay 2 sends audio well ahead of what is heard, and processing happens as audio is
+    /// decoded, so a change would only be heard once that buffer drains. Seeking to where the
+    /// listener is drops the buffered audio and decodes it again with the change applied. Local
+    /// output buffers little, so it is left alone there.
+    private func flushAheadBuffer() {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        guard outputs.contains(where: { $0.portType == .airPlay }) else { return }
+        let time = player.currentTime()
+        log.info("Re-rendering the AirPlay buffer from \(time.seconds)")
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     private func leaveRadio() {
@@ -357,6 +375,7 @@ final class Player {
         guard !isRadio, currentSong != nil else { return }
         position = seconds
         tracker.seek(to: seconds)
+        if let item = player.currentItem { levelers[ObjectIdentifier(item)]?.stopMeasuring() }
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         updateNowPlaying()
     }
@@ -367,8 +386,10 @@ final class Player {
 
     func stop() {
         leaveRadio()
+        libraryTask?.cancel()
         player.removeAllItems()
         itemIndex.removeAll()
+        levelers.removeAll()
         queue = []
         originalQueue = []
         currentIndex = nil
@@ -386,9 +407,11 @@ final class Player {
         guard queue.indices.contains(index), let client = model.client else { return }
         errorMessage = nil
         stationTask?.cancel()
+        libraryTask?.cancel()
         player.pause()
         player.removeAllItems()
         itemIndex.removeAll()
+        levelers.removeAll()
         currentIndex = index
         position = 0
         isPlaying = autoplay
@@ -409,19 +432,56 @@ final class Player {
             startStation(item, station: station)
         } else {
             player.actionAtItemEnd = .advance
-            enqueue(index, client: client)
+            let leveling = enqueue(index, client: client)
             requeueNext()
             tracker.begin(songID: queue[index].id)
-            if autoplay { player.play() }
+            // Start once the loudness gain is in place, so the song does not jump in level.
+            libraryTask = Task {
+                await leveling?.value
+                guard !Task.isCancelled, isPlaying, currentIndex == index else { return }
+                player.play()
+            }
         }
         updateNowPlaying()
     }
 
-    private func enqueue(_ index: Int, client: SubsonicClient) {
-        guard queue.indices.contains(index) else { return }
-        let item = AVPlayerItem(url: client.streamURL(id: queue[index].id))
+    /// Adds a song to the end of the player's items: the downloaded file when there is one,
+    /// with its loudness gain. Returns the task that installs the gain.
+    @discardableResult
+    private func enqueue(_ index: Int, client: SubsonicClient) -> Task<Void, Never>? {
+        guard queue.indices.contains(index) else { return nil }
+        let song = queue[index]
+        let url = model.downloads.localURL(for: song.id) ?? client.streamURL(id: song.id)
+        let item = AVPlayerItem(url: url)
         itemIndex[ObjectIdentifier(item)] = index
         player.insert(item, after: player.items().last)
+        guard leveler.mode != .off || leveler.needsMeasurement(song) else { return nil }
+        let processor = LevelingProcessor(
+            gain: leveler.gain(for: song, inAlbum: playingAlbumInOrder),
+            measureSeconds: leveler.needsMeasurement(song) ? Double(song.duration ?? 900) : nil
+        )
+        levelers[ObjectIdentifier(item)] = processor
+        return Task {
+            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first else { return }
+            _ = AudioTap.attach(processor, to: item, track: track)
+        }
+    }
+
+    /// Whether one album is playing in order, for automatic album leveling.
+    private var playingAlbumInOrder: Bool {
+        guard !shuffleEnabled, let albumID = queue.first?.albumId, queue.count > 1 else { return false }
+        return queue.allSatisfy { $0.albumId == albumID }
+    }
+
+    func setLoudnessMode(_ mode: LoudnessMode) {
+        leveler.setMode(mode)
+        defer { if !isRadio, isPlaying { flushAheadBuffer() } }
+        for item in player.items() {
+            guard let index = itemIndex[ObjectIdentifier(item)], queue.indices.contains(index) else { continue }
+            levelers[ObjectIdentifier(item)]?.setGain(leveler.gain(for: queue[index], inAlbum: playingAlbumInOrder))
+        }
+        // Songs added without a processor (leveling was off) get one from the next song on.
+        requeueNext()
     }
 
     /// The song after the current one, given the queue and repeat mode.
@@ -439,6 +499,7 @@ final class Player {
             player.remove(item)
         }
         itemIndex = [:]
+        levelers = levelers.filter { $0.key == ObjectIdentifier(current) }
         if let currentIndex { itemIndex[ObjectIdentifier(current)] = currentIndex }
         if let followingIndex { enqueue(followingIndex, client: client) }
     }
@@ -471,24 +532,34 @@ final class Player {
 
     private func report(_ play: (songID: String, startedAt: Date)) {
         guard let client = model.client else { return }
+        let pending = pendingScrobbles
         Task {
-            do {
-                try await client.scrobble(id: play.songID, startedAt: play.startedAt)
-            } catch {
-                print("The play could not be fully reported: \(error)")
-            }
+            await pending.submit(play.songID, startedAt: play.startedAt, client: client)
         }
     }
 
+    /// Sends plays that were made offline. Called when the app comes back to the foreground.
+    func flushPendingScrobbles() {
+        guard let client = model.client else { return }
+        let pending = pendingScrobbles
+        Task { await pending.flush(client: client) }
+    }
+
     private func itemDidFinish(_ item: AVPlayerItem) {
-        guard itemIndex[ObjectIdentifier(item)] != nil else { return }
+        guard let finished = itemIndex[ObjectIdentifier(item)], queue.indices.contains(finished) else { return }
         if isRadio {
             // The station's broadcast loops: its end runs straight into its start.
             player.seek(to: .zero)
             if isPlaying { player.play() }
             return
         }
-        if let play = tracker.progress(position: duration, duration: duration) { report(play) }
+        let song = queue[finished]
+        let length = item.duration.seconds.isFinite ? item.duration.seconds : Double(song.duration ?? 0)
+        if let play = tracker.progress(position: length, duration: length) { report(play) }
+        if let measurement = levelers.removeValue(forKey: ObjectIdentifier(item))?.finishMeasurement(duration: length) {
+            leveler.record(measurement, for: song.id)
+            log.info("Measured \(song.title, privacy: .public): \(measurement.loudness) LUFS")
+        }
         itemIndex[ObjectIdentifier(item)] = nil
         // AVQueuePlayer moves on to the preloaded item by itself; follow it.
         DispatchQueue.main.async { [weak self] in

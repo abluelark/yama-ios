@@ -43,14 +43,14 @@ struct AlbumDetailView: View {
             ForEach(discs) { disc in
                 Section {
                     ForEach(disc.tracks) { song in
-                        TrackRow(song: song, isCurrent: player.currentSong?.id == song.id) {
+                        TrackRow(song: song, isCurrent: player.currentSong?.id == song.id, download: model.downloads.state(of: song)) {
                             player.play(songs, startingAt: songs.firstIndex(of: song) ?? 0)
                         }
                         .contextMenu { SongMenu(songs: [song]) }
                     }
                 } header: {
                     if discs.count > 1 {
-                        Text(disc.title.map { "Disc \(disc.number): \($0)" } ?? "Disc \(disc.number)")
+                        DiscHeader(disc: disc)
                     }
                 }
             }
@@ -66,14 +66,65 @@ struct AlbumDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu { SongMenu(songs: songs) } label: { Label("More", systemImage: "ellipsis") }
+                DownloadButton(songs: songs, album: loaded ?? album)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu { SongMenu(songs: songs) } label: { MoreIcon().accessibilityLabel("More") }
                     .disabled(songs.isEmpty)
             }
         }
         .task {
-            guard loaded == nil, let client = model.client else { return }
-            do { loaded = try await client.album(id: album.id) } catch { errorMessage = error.localizedDescription }
+            guard loaded == nil else { return }
+            // Downloaded songs show at once and without a connection; the server then fills in the rest.
+            let offline = model.downloads.downloadedSongs(of: album.id)
+            if !offline.isEmpty {
+                var local = model.downloads.albums[album.id]?.album ?? album
+                local.song = offline
+                loaded = local
+            }
+            guard let client = model.client else { return }
+            do {
+                loaded = try await client.album(id: album.id)
+            } catch {
+                if offline.isEmpty { errorMessage = error.localizedDescription }
+            }
         }
+    }
+}
+
+/// A multi-disc album's disc title, with Play, and a menu with the rest, for just that disc.
+private struct DiscHeader: View {
+    @Environment(Player.self) private var player
+    let disc: Disc
+
+    private var name: String { disc.title.map { "Disc \(disc.number): \($0)" } ?? "Disc \(disc.number)" }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(name).lineLimit(1)
+            Spacer()
+            Button { player.play(disc.tracks) } label: {
+                Image(systemName: "play.fill").frame(width: 36, height: 30)
+            }
+            .accessibilityLabel("Play \(name)")
+            Menu {
+                Button { player.shuffle(disc.tracks) } label: { Label("Shuffle", systemImage: "shuffle") }
+                    .accessibilityIdentifier("Shuffle disc")
+                Divider()
+                SongMenu(songs: disc.tracks)
+            } label: {
+                MoreIcon().frame(width: 36, height: 30)
+            }
+            .accessibilityLabel("More for \(name)")
+        }
+        .buttonStyle(.borderless)
+    }
+}
+
+/// Vertical three dots, like the web player's menus.
+struct MoreIcon: View {
+    var body: some View {
+        Image(systemName: "ellipsis").rotationEffect(.degrees(90))
     }
 }
 
@@ -81,6 +132,7 @@ struct TrackRow: View {
     let song: Song
     var isCurrent = false
     var showsArtwork = false
+    var download: DownloadStore.State = .none
     let action: () -> Void
 
     var body: some View {
@@ -99,6 +151,12 @@ struct TrackRow: View {
                     Text(song.artistLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                if download != .none {
+                    DownloadStateIcon(state: download)
+                        .font(.caption)
+                        .scaleEffect(0.75)
+                        .accessibilityLabel(download == .downloaded ? "Downloaded" : "Downloading")
+                }
                 if let duration = song.duration {
                     Text(Formatting.duration(Double(duration))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }

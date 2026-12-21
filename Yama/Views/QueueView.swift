@@ -30,6 +30,7 @@ struct QueueView: View {
                 }
             }
             .listStyle(.plain)
+            .accessibilityIdentifier("Queue list")
             .overlay {
                 if player.upNext.isEmpty {
                     ContentUnavailableView("Nothing up next", systemImage: "list.bullet", description: Text("Use Play Next or Add to Queue on any song or album."))

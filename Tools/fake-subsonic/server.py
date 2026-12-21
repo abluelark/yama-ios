@@ -13,11 +13,13 @@ MEDIA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media")
 
 TRACKS = [
     {"id": f"tr-{n}", "title": f"Test Song {n}", "album": "Test Album", "albumId": "al-1", "artist": "Test Artist",
-     "artistId": "ar-1", "track": n, "discNumber": 1, "duration": 20, "coverArt": "cover3", "suffix": "m4a", "_file": "song.m4a"}
-    for n in range(1, 4)
+     "artistId": "ar-1", "track": n if n <= 3 else n - 3, "discNumber": 1 if n <= 3 else 2, "duration": 20,
+     "coverArt": "cover3", "suffix": "m4a", "_file": "song.m4a"}
+    for n in range(1, 6)
 ]
 ALBUM = {"id": "al-1", "name": "Test Album", "artist": "Test Artist", "artistId": "ar-1", "coverArt": "cover3",
-         "songCount": 3, "duration": 60, "year": 2026, "created": "2026-12-01T00:00:00Z"}
+         "songCount": 5, "duration": 100, "year": 2026, "created": "2026-12-01T00:00:00Z",
+         "discTitles": [{"disc": 1, "title": "Studio"}, {"disc": 2, "title": "Live"}]}
 
 STATIONS = [
     {"id": "st-1", "title": "KYMA broadcast", "album": "KYMA 98.7 FM", "albumId": "al-st-1", "artist": "Yama Radio",

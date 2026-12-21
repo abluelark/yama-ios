@@ -15,18 +15,18 @@ struct RootView: View {
         } else {
             TabView {
                 Tab("Albums", systemImage: "square.stack") {
-                    NavigationStack { AlbumsView() }
+                    NavigationStack { AlbumsView().toolbar { ToolbarItem(placement: .topBarLeading) { SettingsButton() } } }
                 }
                 if model.radio.folder != nil {
                     Tab("Radio", systemImage: "dot.radiowaves.left.and.right") {
-                        NavigationStack { RadioView() }
+                        NavigationStack { RadioView().toolbar { ToolbarItem(placement: .topBarLeading) { SettingsButton() } } }
                     }
                 }
                 Tab("Artists", systemImage: "music.microphone") {
-                    NavigationStack { ArtistsView() }
+                    NavigationStack { ArtistsView().toolbar { ToolbarItem(placement: .topBarLeading) { SettingsButton() } } }
                 }
-                Tab("Settings", systemImage: "gearshape") {
-                    NavigationStack { SettingsView() }
+                Tab("Downloads", systemImage: "arrow.down.circle") {
+                    NavigationStack { DownloadsView().toolbar { ToolbarItem(placement: .topBarLeading) { SettingsButton() } } }
                 }
                 Tab(role: .search) {
                     NavigationStack { SearchView() }

@@ -10,12 +10,18 @@ There are no third-party dependencies.
 - Browse albums (recently added, recently played, most played, random, A-Z), artists, and search.
 - Library picker for servers with more than one music folder.
 - Shuffle (restoring the original order when turned off), repeat off/all/one, and a queue with Play Next, Add to Queue, reordering, removing, and clearing.
+- Multi-disc albums have Play, Shuffle, Play Next, and Add to Queue for each disc.
+- Gapless playback: the next song is always preloaded in an `AVQueuePlayer`, so it starts the moment the current one ends.
+- Loudness leveling (Off, Track, Album, Automatic), from ReplayGain tags when a song has them, otherwise from loudness Yama measures (EBU R128) when a song is downloaded or plays through once.
+  The gain is applied inside each song's audio with peak protection, so it changes exactly at the boundary between gapless songs.
+- Downloads of albums, discs, or songs, as the original files, in a background session that keeps going while Yama is closed.
+  Downloaded songs and covers work offline from the Downloads tab, and plays made offline are reported once the server is reachable.
 - Background playback with lock screen, Control Center, and headphone controls, including shuffle and repeat.
 - AirPlay 2 from the route picker in Now Playing or Control Center.
   Audio is sent as an audio stream, not handed to the receiver as a video, so it goes to speakers as music and the radio reception effects, which run on the iPhone, stay in the signal.
 - Plays are reported to the server after half a track or four minutes of listening, like the web player.
 - Live radio, compatible with the web player's (see below).
-- CarPlay: Recent, Radio, Played, Artists, and Top tabs (as many as the car allows), album track lists, Shuffle All, stations, and the system Now Playing screen with a reception button and the station list.
+- CarPlay: Recent, Radio, Downloads, Played, Artists, and Top tabs (as many as the car allows), album track lists, Shuffle All, stations, and the system Now Playing screen with a reception button and the station list.
 
 ## Radio
 
