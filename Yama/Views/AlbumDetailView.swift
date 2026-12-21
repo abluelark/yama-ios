@@ -33,6 +33,7 @@ struct AlbumDetailView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .disabled(songs.isEmpty)
+                    .contextMenu { SongMenu(songs: songs) }
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
@@ -45,6 +46,7 @@ struct AlbumDetailView: View {
                         TrackRow(song: song, isCurrent: player.currentSong?.id == song.id) {
                             player.play(songs, startingAt: songs.firstIndex(of: song) ?? 0)
                         }
+                        .contextMenu { SongMenu(songs: [song]) }
                     }
                 } header: {
                     if discs.count > 1 {
@@ -62,6 +64,12 @@ struct AlbumDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu { SongMenu(songs: songs) } label: { Label("More", systemImage: "ellipsis") }
+                    .disabled(songs.isEmpty)
+            }
+        }
         .task {
             guard loaded == nil, let client = model.client else { return }
             do { loaded = try await client.album(id: album.id) } catch { errorMessage = error.localizedDescription }

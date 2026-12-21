@@ -9,9 +9,26 @@ There are no third-party dependencies.
 
 - Browse albums (recently added, recently played, most played, random, A-Z), artists, and search.
 - Library picker for servers with more than one music folder.
-- Background playback with lock screen, Control Center, and headphone controls.
+- Shuffle (restoring the original order when turned off), repeat off/all/one, and a queue with Play Next, Add to Queue, reordering, removing, and clearing.
+- Background playback with lock screen, Control Center, and headphone controls, including shuffle and repeat.
+- AirPlay 2 from the route picker in Now Playing or Control Center.
+  Audio is sent as an audio stream, not handed to the receiver as a video, so it goes to speakers as music and the radio reception effects, which run on the iPhone, stay in the signal.
 - Plays are reported to the server after half a track or four minutes of listening, like the web player.
-- CarPlay: Recent, Played, Top, and Artists tabs, album track lists, Shuffle All, and the system Now Playing screen.
+- Live radio, compatible with the web player's (see below).
+- CarPlay: Recent, Radio, Played, Artists, and Top tabs (as many as the car allows), album track lists, Shuffle All, stations, and the system Now Playing screen with a reception button and the station list.
+
+## Radio
+
+Radio works the same as in the [web player](https://github.com/abluelark/yama#radio).
+A gonic library whose name contains the word "radio" adds a Radio tab, and its stations are kept out of the music views.
+
+- Every station is live.
+  Its position comes from the clock and the same per-station offset as the web player, so the iPhone, CarPlay, and the browser all hear the same moment.
+- A station's running order in its lyrics tag drives what is on air, its progress, and Up Next, in the app, on the lock screen, and in CarPlay.
+- Pausing and resuming rejoins the station live, previous and next change station, and nothing is scrobbled.
+- Reception (Hi-Fi, FM, AM, Shortwave) is remembered and defaults to FM.
+  The effects mirror the web player's Web Audio graph (band limits, broadcast compression, saturation, fading, hiss, crackle, and a heterodyne whistle), processed in an `MTAudioProcessingTap` on the station's audio.
+  Changing station plays a burst of tuning static.
 
 ## Requirements
 
@@ -53,8 +70,13 @@ With a free account, apps installed on a device expire after 7 days and must be 
 
 ```sh
 xcodegen                                  # Regenerate Yama.xcodeproj
-xcodebuild -scheme Yama -destination 'platform=iOS Simulator,name=iPhone 17' test
+xcodebuild -scheme Yama -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test -only-testing:YamaTests
+Tools/ui-test.sh                          # UI tests against the fake server
 ```
+
+The UI tests drive the app against `Tools/fake-subsonic`, a small Subsonic server with a music library and a radio library.
+They are skipped unless `YAMA_TEST_SERVER` is set, which `Tools/ui-test.sh` does.
+The script needs ffmpeg the first time, to generate the test audio.
 
 ## License
 

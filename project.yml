@@ -66,12 +66,26 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  YamaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - YamaUITests
+    dependencies:
+      - target: Yama
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Yama
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
 schemes:
   Yama:
     build:
       targets:
         Yama: all
         YamaTests: [test]
+        YamaUITests: [test]
     test:
       targets:
         - YamaTests
+        - YamaUITests

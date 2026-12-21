@@ -7,3 +7,4 @@ xcuserdata/
 .DS_Store
 # Per-developer signing settings
 Config/Local.xcconfig
+Tools/fake-subsonic/media/

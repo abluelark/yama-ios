@@ -20,9 +20,17 @@ nonisolated struct Album: Codable, Hashable, Identifiable, Sendable {
     var year: Int?
     var genre: String?
     var discTitles: [DiscTitle]?
+    var created: String?
+    var played: String?
+    var playCount: Int?
     var song: [Song]?
 
     var artistLine: String { displayArtist ?? artist ?? "Unknown Artist" }
+}
+
+nonisolated struct ArtistRef: Codable, Hashable, Sendable {
+    let id: String
+    let name: String?
 }
 
 nonisolated struct DiscTitle: Codable, Hashable, Sendable {
@@ -45,6 +53,7 @@ nonisolated struct Song: Codable, Hashable, Identifiable, Sendable {
     var duration: Int?
     var suffix: String?
     var contentType: String?
+    var albumArtists: [ArtistRef]?
 
     var artistLine: String { displayArtist ?? artist ?? "Unknown Artist" }
 }
@@ -149,6 +158,22 @@ nonisolated struct SearchBody: Decodable, Sendable {
         let song: [Song]?
     }
     let searchResult3: Result?
+}
+
+/// OpenSubsonic songLyrics extension: one entry per lyrics source.
+nonisolated struct StructuredLyrics: Codable, Hashable, Sendable {
+    struct Line: Codable, Hashable, Sendable {
+        var start: Double?
+        let value: String
+    }
+    var lang: String?
+    let synced: Bool
+    var line: [Line]?
+}
+
+nonisolated struct LyricsListBody: Decodable, Sendable {
+    struct List: Decodable, Sendable { let structuredLyrics: [StructuredLyrics]? }
+    let lyricsList: List?
 }
 
 nonisolated struct SearchResults: Sendable {
