@@ -1,0 +1,5 @@
+// Shared build settings. Per-developer values (signing team, device entitlements) go in
+// Config/Local.xcconfig, which is gitignored. See Local.xcconfig.example.
+CODE_SIGN_STYLE = Automatic
+YAMA_DEVICE_ENTITLEMENTS =
+#include? "Local.xcconfig"

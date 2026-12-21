@@ -1,0 +1,77 @@
+name: Yama
+options:
+  bundleIdPrefix: com.abluelark
+  deploymentTarget:
+    iOS: "26.1"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+configFiles:
+  Debug: Config/Yama.xcconfig
+  Release: Config/Yama.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Yama:
+    type: application
+    platform: iOS
+    sources:
+      - Yama
+    info:
+      path: Yama/Support/Info.plist
+      properties:
+        CFBundleDisplayName: Yama
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Self-hosted Subsonic servers are often plain HTTP on a LAN or tailnet.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Yama connects to your music server on the local network.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.abluelark.yama
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # CarPlay needs Apple's com.apple.developer.carplay-audio entitlement, which a free
+        # account cannot provision. The Simulator does not check provisioning, so CarPlay is
+        # enabled there; set YAMA_DEVICE_ENTITLEMENTS in Local.xcconfig once Apple grants it.
+        CODE_SIGN_ENTITLEMENTS: $(YAMA_DEVICE_ENTITLEMENTS)
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Yama/Support/CarPlay.entitlements
+  YamaTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - YamaTests
+    dependencies:
+      - target: Yama
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Yama:
+    build:
+      targets:
+        Yama: all
+        YamaTests: [test]
+    test:
+      targets:
+        - YamaTests

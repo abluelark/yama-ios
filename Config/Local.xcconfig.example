@@ -1,0 +1,7 @@
+// Copy to Config/Local.xcconfig (gitignored) and fill in.
+
+// Your team ID: Xcode > Settings > Accounts, or developer.apple.com > Membership.
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Uncomment once Apple has granted the CarPlay audio entitlement to your paid account.
+// YAMA_DEVICE_ENTITLEMENTS = Yama/Support/CarPlay.entitlements
