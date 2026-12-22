@@ -47,6 +47,10 @@ final class Player {
     var currentSong: Song? { currentIndex.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
     var duration: Double {
         if isRadio, let duration = currentSong?.duration, duration > 0 { return Double(duration) }
+        // A song the server converts is padded after its end, so its own length would be too long.
+        if let item = player.currentItem, streams[ObjectIdentifier(item)] != nil, let duration = currentSong?.duration {
+            return item.forwardPlaybackEndTime.seconds.finiteOrNil ?? Double(duration)
+        }
         return player.currentItem?.duration.seconds.finiteOrNil ?? Double(currentSong?.duration ?? 0)
     }
     var hasNext: Bool {
@@ -80,6 +84,14 @@ final class Player {
     /// Each library item's loudness processor, by item.
     @ObservationIgnored private var levelers: [ObjectIdentifier: LevelingProcessor] = [:]
     @ObservationIgnored private var libraryTask: Task<Void, Never>?
+    /// Songs the server converts while they play, by player item. AVFoundation does not keep them.
+    @ObservationIgnored private var streams: [ObjectIdentifier: TranscodedStream] = [:]
+    /// Set while a song loads that starts partway in, so the player's own zero is not shown or saved.
+    @ObservationIgnored private var isResuming = false
+    /// Waits for the player to move on from a song that ended.
+    @ObservationIgnored private var advance: AnyCancellable?
+    @ObservationIgnored private var savedPlayback: SavedPlayback?
+    @ObservationIgnored private var savedPosition: Double = 0
     @ObservationIgnored private let pendingScrobbles = PendingScrobbles()
     let leveler = LoudnessLeveler()
 
@@ -98,6 +110,46 @@ final class Player {
         }
         observeNotifications()
         configureRemoteCommands()
+        restorePlayback()
+    }
+
+    // MARK: Saved playback
+
+    /// Brings back the last queue, paused. Nothing loads until Play, so this also works offline.
+    private func restorePlayback() {
+        guard model.client != nil, let saved = SavedPlayback.load() else { return }
+        savedPlayback = saved
+        mode = saved.isRadio ? .radio : .library
+        queue = saved.queue
+        originalQueue = saved.originalQueue
+        currentIndex = saved.currentIndex
+        let song = queue[saved.currentIndex]
+        if isRadio {
+            // A station rejoins its broadcast live, wherever it was left.
+            position = LiveClock.position(stationKey: song.stationKey, duration: duration)
+            loadGuide(for: song)
+        } else {
+            position = SavedPlayback.position(of: song)
+            savedPosition = position
+        }
+        updateNowPlaying()
+    }
+
+    /// Saves the queue when it changed. Every change to it ends in `updateNowPlaying`.
+    private func saveQueue() {
+        let current = currentIndex.map {
+            SavedPlayback(isRadio: isRadio, queue: queue, originalQueue: originalQueue, currentIndex: $0)
+        }
+        guard current != savedPlayback else { return }
+        savedPlayback = current
+        if let current { current.save() } else { SavedPlayback.clear() }
+    }
+
+    /// Also called when the app leaves the foreground, since iOS may close it at any time after.
+    func savePosition() {
+        guard !isRadio, let song = currentSong else { return }
+        savedPosition = position
+        SavedPlayback.savePosition(position, songID: song.id)
     }
 
     // MARK: Library playback
@@ -323,7 +375,8 @@ final class Player {
     func resume() {
         guard let currentIndex else { return }
         // After the queue ends, or after an error, the player is empty; load the song again.
-        guard player.currentItem != nil, errorMessage == nil else { return load(currentIndex, autoplay: true) }
+        // A restored song, or one that lost its connection, continues where it was.
+        guard player.currentItem != nil, errorMessage == nil else { return load(currentIndex, autoplay: true, at: position) }
         activateAudioSession()
         isPlaying = true
         if isRadio {
@@ -345,6 +398,7 @@ final class Player {
         // Pausing mid-tune ends the static and unmutes, so resuming plays the station.
         if isRadio { receptionEngine.cancelTune() }
         isPlaying = false
+        savePosition()
         updateNowPlaying()
     }
 
@@ -376,7 +430,11 @@ final class Player {
         position = seconds
         tracker.seek(to: seconds)
         if let item = player.currentItem { levelers[ObjectIdentifier(item)]?.stopMeasuring() }
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        // While a song loads to resume partway in, it starts from `position` once it is ready.
+        if !isResuming {
+            player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+        savePosition()
         updateNowPlaying()
     }
 
@@ -387,9 +445,7 @@ final class Player {
     func stop() {
         leaveRadio()
         libraryTask?.cancel()
-        player.removeAllItems()
-        itemIndex.removeAll()
-        levelers.removeAll()
+        clearItems()
         queue = []
         originalQueue = []
         currentIndex = nil
@@ -403,17 +459,25 @@ final class Player {
 
     // MARK: Internals
 
-    private func load(_ index: Int, autoplay: Bool) {
+    private func clearItems() {
+        player.removeAllItems()
+        itemIndex.removeAll()
+        levelers.removeAll()
+        streams.values.forEach { $0.cancel() }
+        streams.removeAll()
+        advance = nil
+        isResuming = false
+    }
+
+    private func load(_ index: Int, autoplay: Bool, at start: Double = 0) {
         guard queue.indices.contains(index), let client = model.client else { return }
         errorMessage = nil
         stationTask?.cancel()
         libraryTask?.cancel()
         player.pause()
-        player.removeAllItems()
-        itemIndex.removeAll()
-        levelers.removeAll()
+        clearItems()
         currentIndex = index
-        position = 0
+        position = isRadio ? 0 : start
         isPlaying = autoplay
         if autoplay { activateAudioSession() }
 
@@ -435,14 +499,53 @@ final class Player {
             let leveling = enqueue(index, client: client)
             requeueNext()
             tracker.begin(songID: queue[index].id)
+            tracker.seek(to: start)
+            isResuming = start > 0
+            savePosition()
             // Start once the loudness gain is in place, so the song does not jump in level.
             libraryTask = Task {
                 await leveling?.value
+                if isResuming { await resumePosition() }
                 guard !Task.isCancelled, isPlaying, currentIndex == index else { return }
                 player.play()
             }
         }
         updateNowPlaying()
+    }
+
+    /// Moves a freshly loaded song to `position`, which a seek may have changed in the meantime.
+    private func resumePosition() async {
+        guard let item = player.currentItem else { return }
+        levelers[ObjectIdentifier(item)]?.stopMeasuring()
+        // Filtered inside Combine, since AsyncPublisher drops values while nothing awaits them.
+        for await _ in item.publisher(for: \.status).first(where: { $0 != .unknown }).values {}
+        guard !Task.isCancelled, player.currentItem === item else { return }
+        if item.status == .readyToPlay {
+            _ = await player.seek(
+                to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero
+            )
+        }
+        guard !Task.isCancelled else { return }
+        isResuming = false
+    }
+
+    /// The downloaded file, or else a stream: the original, or on cellular a smaller one if chosen.
+    private func playerItem(for song: Song, client: SubsonicClient) -> AVPlayerItem {
+        if let file = model.downloads.localURL(for: song.id) { return AVPlayerItem(url: file) }
+        guard let bitRate = model.streamQuality.bitRate(for: song), let duration = song.duration, duration > 0 else {
+            return AVPlayerItem(url: client.streamURL(id: song.id))
+        }
+        let stream = TranscodedStream(
+            url: client.transcodedStreamURL(id: song.id, bitRate: bitRate), duration: duration, bitRate: bitRate
+        )
+        let item = AVPlayerItem(asset: stream.asset)
+        // End exactly with the audio, not with the padding after it, for a gapless transition.
+        stream.onComplete = { [weak item] length in
+            let end = CMTime(seconds: length, preferredTimescale: 48000)
+            Task { @MainActor in item?.forwardPlaybackEndTime = end }
+        }
+        streams[ObjectIdentifier(item)] = stream
+        return item
     }
 
     /// Adds a song to the end of the player's items: the downloaded file when there is one,
@@ -451,8 +554,7 @@ final class Player {
     private func enqueue(_ index: Int, client: SubsonicClient) -> Task<Void, Never>? {
         guard queue.indices.contains(index) else { return nil }
         let song = queue[index]
-        let url = model.downloads.localURL(for: song.id) ?? client.streamURL(id: song.id)
-        let item = AVPlayerItem(url: url)
+        let item = playerItem(for: song, client: client)
         itemIndex[ObjectIdentifier(item)] = index
         player.insert(item, after: player.items().last)
         guard leveler.mode != .off || leveler.needsMeasurement(song) else { return nil }
@@ -500,6 +602,10 @@ final class Player {
         }
         itemIndex = [:]
         levelers = levelers.filter { $0.key == ObjectIdentifier(current) }
+        for (key, stream) in streams where key != ObjectIdentifier(current) {
+            stream.cancel()
+            streams[key] = nil
+        }
         if let currentIndex { itemIndex[ObjectIdentifier(current)] = currentIndex }
         if let followingIndex { enqueue(followingIndex, client: client) }
     }
@@ -510,7 +616,9 @@ final class Player {
             position = LiveClock.position(stationKey: station.stationKey, duration: duration)
             return
         }
+        guard !isResuming else { return }
         position = seconds
+        if !isRadio, abs(seconds - savedPosition) >= 5 { savePosition() }
         let loading = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
         if loading != isLoading {
             log.info("Waiting to play: \(loading), reason \(self.player.reasonForWaitingToPlay?.rawValue ?? "none", privacy: .public)")
@@ -554,17 +662,25 @@ final class Player {
             return
         }
         let song = queue[finished]
-        let length = item.duration.seconds.isFinite ? item.duration.seconds : Double(song.duration ?? 0)
+        let length = item.forwardPlaybackEndTime.seconds.finiteOrNil ?? item.duration.seconds.finiteOrNil ?? Double(song.duration ?? 0)
         if let play = tracker.progress(position: length, duration: length) { report(play) }
         if let measurement = levelers.removeValue(forKey: ObjectIdentifier(item))?.finishMeasurement(duration: length) {
             leveler.record(measurement, for: song.id)
             log.info("Measured \(song.title, privacy: .public): \(measurement.loudness) LUFS")
         }
         itemIndex[ObjectIdentifier(item)] = nil
-        // AVQueuePlayer moves on to the preloaded item by itself; follow it.
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { self?.followAdvance() }
-        }
+        // AVQueuePlayer moves on to the preloaded item by itself, at some point after this
+        // notification. Follow it once it has: any sooner looks like the end of the queue.
+        advance = player.publisher(for: \.currentItem)
+            .receive(on: DispatchQueue.main)
+            .first { [weak self] current in
+                MainActor.assumeIsolated {
+                    current !== item && (current != nil || self?.followingIndex == nil)
+                }
+            }
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.followAdvance() }
+            }
     }
 
     private func followAdvance() {
@@ -577,6 +693,7 @@ final class Player {
             isPlaying = false
             position = 0
         }
+        savePosition()
         updateNowPlaying()
     }
 
@@ -666,6 +783,7 @@ final class Player {
     }
 
     private func updateNowPlaying() {
+        saveQueue()
         let center = MPNowPlayingInfoCenter.default()
         guard let song = currentSong else {
             center.nowPlayingInfo = nil

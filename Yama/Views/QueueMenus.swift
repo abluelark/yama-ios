@@ -9,6 +9,8 @@ struct SongMenu: View {
     var body: some View {
         Button { player.playNext(songs) } label: { Label("Play Next", systemImage: "text.insert") }
         Button { player.addToQueue(songs) } label: { Label("Add to Queue", systemImage: "text.append") }
+        Button { model.songsForPlaylist = songs } label: { Label("Add to Playlist", systemImage: "text.badge.plus") }
+        if songs.count == 1, let song = songs.first { FavoriteButton(item: .song(song)) }
         Divider()
         if model.downloads.state(of: songs) == .downloaded {
             Button(role: .destructive) { model.downloads.remove(songs.map(\.id)) } label: {
@@ -36,6 +38,8 @@ struct AlbumMenu: View {
         Divider()
         Button { withSongs { player.playNext($0) } } label: { Label("Play Next", systemImage: "text.insert") }
         Button { withSongs { player.addToQueue($0) } } label: { Label("Add to Queue", systemImage: "text.append") }
+        Button { withSongs { model.songsForPlaylist = $0 } } label: { Label("Add to Playlist", systemImage: "text.badge.plus") }
+        FavoriteButton(item: .album(album))
         Divider()
         if model.downloads.albums[album.id] != nil {
             Button(role: .destructive) { model.downloads.removeAlbum(album.id) } label: { Label("Remove Download", systemImage: "trash") }

@@ -10,12 +10,18 @@ There are no third-party dependencies.
 - Browse albums (recently added, recently played, most played, random, A-Z), artists, and search.
 - Library picker for servers with more than one music folder.
 - Shuffle (restoring the original order when turned off), repeat off/all/one, and a queue with Play Next, Add to Queue, reordering, removing, and clearing.
+- The queue and the position in the song are still there after iOS closes the app, paused.
+- Playlists: play, shuffle, download, create, rename, and delete them, and add or remove songs.
+  Removing is refused when a playlist lists files that are missing from the library, because the server's positions would then point at a different song.
+- Favorites for songs, albums, and artists, stored on the server and shared with the web player.
 - Multi-disc albums have Play, Shuffle, Play Next, and Add to Queue for each disc.
 - Gapless playback: the next song is always preloaded in an `AVQueuePlayer`, so it starts the moment the current one ends.
 - Loudness leveling (Off, Track, Album, Automatic), from ReplayGain tags when a song has them, otherwise from loudness Yama measures (EBU R128) when a song is downloaded or plays through once.
   The gain is applied inside each song's audio with peak protection, so it changes exactly at the boundary between gapless songs.
+- Streaming quality on cellular (Original, 256, 192, or 128 kbps).
+  The server converts songs to MP3 while they play; Wi-Fi, downloads, and radio always use the original files.
 - Downloads of albums, discs, or songs, as the original files, in a background session that keeps going while Yama is closed.
-  Downloaded songs and covers work offline from the Downloads tab, and plays made offline are reported once the server is reachable.
+  Downloaded songs and covers work offline from Downloads in the Library tab, and plays made offline are reported once the server is reachable.
 - Background playback with lock screen, Control Center, and headphone controls, including shuffle and repeat.
 - AirPlay 2 from the route picker in Now Playing or Control Center.
   Audio is sent as an audio stream, not handed to the receiver as a video, so it goes to speakers as music and the radio reception effects, which run on the iPhone, stay in the signal.
@@ -66,7 +72,7 @@ CarPlay audio apps need Apple's `com.apple.developer.carplay-audio` entitlement.
 Only paid Apple Developer Program members can request it, at <https://developer.apple.com/contact/carplay/>.
 
 Until it is granted, the entitlement is applied only to Simulator builds, where provisioning is not checked.
-To try CarPlay, run Yama in the Simulator and choose **I/O > External Displays > CarPlay**.
+Xcode 27 can only show CarPlay for a connected iPhone running a build with the entitlement, so CarPlay cannot be tried before then.
 
 Once Apple grants the entitlement, uncomment `YAMA_DEVICE_ENTITLEMENTS` in `Config/Local.xcconfig` to enable CarPlay on devices.
 

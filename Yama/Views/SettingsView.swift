@@ -7,6 +7,7 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var model = model
+        @Bindable var quality = model.streamQuality
         let player = model.player
         Form {
             if let config = model.client?.config {
@@ -33,6 +34,16 @@ struct SettingsView: View {
                 Text("Playback")
             } footer: {
                 Text("\(player.leveler.mode.description) Uses ReplayGain tags from your server, or loudness Yama measures when a song is downloaded or plays through once.")
+            }
+            Section {
+                Picker("On Cellular", selection: $quality.cellularBitRate) {
+                    Text("Original").tag(Int?.none)
+                    ForEach(StreamQuality.bitRates, id: \.self) { Text("\($0) kbps").tag(Optional($0)) }
+                }
+            } header: {
+                Text("Streaming Quality")
+            } footer: {
+                Text("Your server converts songs to a smaller size while you are on cellular or a hotspot. Wi-Fi, downloads, and radio always use the original files.")
             }
             Section {
                 LabeledContent("Downloaded", value: "\(model.downloads.songs.count) songs")

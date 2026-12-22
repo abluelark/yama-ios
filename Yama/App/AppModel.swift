@@ -20,6 +20,10 @@ final class AppModel {
 
     let radio = RadioLibrary()
     let downloads = DownloadStore()
+    let favorites = Favorites()
+    let streamQuality = StreamQuality()
+    /// Songs waiting for a playlist to be chosen, which shows the playlist picker.
+    var songsForPlaylist: [Song]?
     @ObservationIgnored private(set) lazy var player = Player(model: self)
     @ObservationIgnored let images = ImageCache()
 
@@ -32,10 +36,12 @@ final class AppModel {
 
     private init() {
         #if DEBUG
-        // UI tests start signed out, with default settings.
+        // UI tests start signed out, with default settings and no downloads.
         if ProcessInfo.processInfo.arguments.contains("-resetForUITests") {
             CredentialStore.clear()
             UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
+            SavedPlayback.clear()
+            downloads.removeAll()
         }
         #endif
         musicFolderID = UserDefaults.standard.string(forKey: Self.folderKey)
@@ -59,6 +65,7 @@ final class AppModel {
         player.stop()
         images.removeAll()
         radio.reset()
+        favorites.reset()
         musicFolderID = nil
         foldersLoaded = false
         client = candidate
@@ -71,6 +78,7 @@ final class AppModel {
         CredentialStore.clear()
         images.removeAll()
         radio.reset()
+        favorites.reset()
         client = nil
         musicFolders = []
         foldersLoaded = false

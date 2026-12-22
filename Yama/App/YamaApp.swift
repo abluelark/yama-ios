@@ -15,7 +15,7 @@ struct YamaApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             // Plays made offline go out when Yama comes back.
-            if phase == .active { model.player.flushPendingScrobbles() }
+            if phase == .active { model.player.flushPendingScrobbles() } else { model.player.savePosition() }
         }
     }
 }

@@ -64,6 +64,8 @@ nonisolated struct Song: Codable, Hashable, Identifiable, Sendable {
     var albumArtists: [ArtistRef]?
     var replayGain: ReplayGain?
     var size: Int?
+    /// In kbit/s.
+    var bitRate: Int?
 
     var artistLine: String { displayArtist ?? artist ?? "Unknown Artist" }
 }
@@ -193,3 +195,33 @@ nonisolated struct SearchResults: Sendable {
 
     var isEmpty: Bool { artists.isEmpty && albums.isEmpty && songs.isEmpty }
 }
+
+// MARK: - Playlists and favorites
+
+nonisolated struct Playlist: Codable, Hashable, Identifiable, Sendable {
+    let id: String
+    var name: String
+    var comment: String?
+    var owner: String?
+    var songCount: Int?
+    var duration: Int?
+    var coverArt: String?
+    /// The songs in order, when loaded; the same song may appear more than once.
+    var entry: [Song]?
+}
+
+nonisolated struct PlaylistsBody: Decodable, Sendable {
+    struct List: Decodable, Sendable { let playlist: [Playlist]? }
+    let playlists: List?
+}
+
+nonisolated struct PlaylistBody: Decodable, Sendable { let playlist: Playlist? }
+
+/// Favorites, called starred items by Subsonic, newest first.
+nonisolated struct Starred: Decodable, Sendable {
+    var artist: [Artist]?
+    var album: [Album]?
+    var song: [Song]?
+}
+
+nonisolated struct StarredBody: Decodable, Sendable { let starred2: Starred? }

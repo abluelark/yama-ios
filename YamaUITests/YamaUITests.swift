@@ -56,7 +56,7 @@ final class YamaUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["KYMA 98.7 FM"].exists)
         snapshot("albums")
 
-        album.tap()
+        open(album)
         app.buttons["Play"].firstMatch.tap()
         openNowPlaying()
         XCTAssertTrue(app.staticTexts["NOW PLAYING"].waitForExistence(timeout: 5))
@@ -75,7 +75,7 @@ final class YamaUITests: XCTestCase {
     @MainActor func testPlayingOneDisc() throws {
         let album = app.buttons["Test Album, Test Artist"]
         guard album.waitForExistence(timeout: 20) else { throw XCTSkip("Needs the fake server's two-disc Test Album.") }
-        album.tap()
+        open(album)
         let more = app.buttons["More for Disc 2: Live"]
         XCTAssertTrue(more.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Play Disc 1: Studio"].exists)
@@ -104,29 +104,217 @@ final class YamaUITests: XCTestCase {
     @MainActor func testDownloadingAnAlbum() throws {
         let album = app.buttons["Test Album, Test Artist"]
         guard album.waitForExistence(timeout: 20) else { throw XCTSkip("Needs the fake server's Test Album.") }
-        album.tap()
+        open(album)
         let download = app.navigationBars.buttons["Download"]
         XCTAssertTrue(download.waitForExistence(timeout: 10))
         download.tap()
         XCTAssertTrue(app.navigationBars.buttons["Remove Download"].waitForExistence(timeout: 30))
         snapshot("album-downloaded")
 
-        app.tabBars.buttons["Downloads"].tap()
+        app.tabBars.buttons["Library"].tap()
+        app.buttons["Downloads"].firstMatch.tap()
         let downloaded = app.buttons["Test Album, Test Artist"]
         XCTAssertTrue(downloaded.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '5 songs'")).firstMatch.exists)
         snapshot("downloads")
 
+        app.navigationBars.buttons["BackButton"].tap()
         app.navigationBars.buttons["Settings"].tap()
         XCTAssertTrue(app.staticTexts["Loudness Leveling"].waitForExistence(timeout: 5))
         snapshot("settings")
         app.buttons["Remove All Downloads"].tap()
         app.sheets.buttons["Remove All Downloads"].firstMatch.tap()
         app.buttons["Done"].tap()
+        app.buttons["Downloads"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["No downloads"].waitForExistence(timeout: 5))
     }
 
+    @MainActor func testPlaylists() throws {
+        openLibrary()
+        let roadTrip = app.staticTexts["Has Missing Files"]
+        guard roadTrip.waitForExistence(timeout: 10) else { throw XCTSkip("Needs the fake server's playlists.") }
+        snapshot("library")
+
+        // Start a playlist from a song's menu. The name is unique, as the server outlives a test run.
+        let name = "Mix \(Int.random(in: 1000...9999))"
+        app.tabBars.buttons["Albums"].tap()
+        open(app.buttons["Test Album, Test Artist"])
+        let song = app.staticTexts["Test Song 2"]
+        XCTAssertTrue(song.waitForExistence(timeout: 10))
+        song.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Add to Favorites"].waitForExistence(timeout: 3))
+        snapshot("song-menu")
+        app.buttons["Add to Playlist"].tap()
+        let field = app.textFields["Playlist name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(name)
+        snapshot("playlist-picker")
+        app.buttons["Create"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+
+        // It holds the song, plays it, and lets go of it again.
+        app.tabBars.buttons["Library"].tap()
+        let playlist = app.staticTexts[name]
+        XCTAssertTrue(playlist.waitForExistence(timeout: 10))
+        playlist.tap()
+        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5))
+        XCTAssertTrue(song.waitForExistence(timeout: 5))
+        snapshot("playlist")
+        app.buttons["Play"].firstMatch.tap()
+        XCTAssertTrue(app.otherElements["Mini player"].waitForExistence(timeout: 10))
+        app.collectionViews.staticTexts["Test Song 2"].firstMatch.swipeLeft()
+        app.buttons["Remove"].tap()
+        XCTAssertTrue(app.staticTexts["Empty playlist"].waitForExistence(timeout: 5))
+
+        app.navigationBars.buttons["More"].tap()
+        app.buttons["Delete Playlist"].tap()
+        app.buttons["Delete Playlist"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        XCTAssertTrue(playlist.waitForNonExistence(timeout: 5))
+    }
+
+    /// gonic counts missing files in a playlist's positions, so removing by position is unsafe.
+    @MainActor func testPlaylistWithMissingFilesIsLeftAlone() throws {
+        openLibrary()
+        let playlist = app.staticTexts["Has Missing Files"]
+        guard playlist.waitForExistence(timeout: 10) else { throw XCTSkip("Needs the fake server's playlists.") }
+        playlist.tap()
+        let song = app.staticTexts["Test Song 3"]
+        XCTAssertTrue(song.waitForExistence(timeout: 5))
+        song.swipeLeft()
+        app.buttons["Remove"].tap()
+        XCTAssertTrue(app.alerts["Playlist not changed"].waitForExistence(timeout: 5))
+        snapshot("playlist-missing-files")
+        app.alerts.buttons.firstMatch.tap()
+        XCTAssertTrue(song.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Test Song 5"].exists)
+    }
+
+    @MainActor func testFavorites() throws {
+        let album = app.buttons["Test Album, Test Artist"]
+        guard album.waitForExistence(timeout: 20) else { throw XCTSkip("Needs the fake server's Test Album.") }
+        open(album)
+        let add = app.navigationBars.buttons["Add to Favorites"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let remove = app.navigationBars.buttons["Remove from Favorites"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        snapshot("album-favorite")
+
+        openLibrary()
+        app.buttons["Favorites"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Test Song 3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Test Album"].exists)
+        snapshot("favorites")
+
+        app.tabBars.buttons["Albums"].tap()
+        remove.tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testQueueSurvivesARelaunch() throws {
+        let album = app.buttons["Test Album, Test Artist"]
+        guard album.waitForExistence(timeout: 20) else { throw XCTSkip("Needs the fake server's Test Album.") }
+        open(album)
+        let song = app.staticTexts["Test Song 2"]
+        XCTAssertTrue(song.waitForExistence(timeout: 10))
+        song.tap()
+        openNowPlaying()
+        let slider = app.otherElements["Now Playing"].sliders.firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        app.otherElements["Now Playing"].buttons["Pause"].tap()
+        let left = seconds(in: slider)
+        XCTAssertGreaterThan(left, 5)
+
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        openNowPlaying()
+        let nowPlaying = app.otherElements["Now Playing"]
+        XCTAssertTrue(nowPlaying.staticTexts["Test Song 2"].waitForExistence(timeout: 5))
+        XCTAssertEqual(seconds(in: nowPlaying.sliders.firstMatch), left, accuracy: 1.5)
+        snapshot("restored")
+        nowPlaying.buttons["Play"].tap()
+        XCTAssertTrue(nowPlaying.buttons["Pause"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertGreaterThan(seconds(in: nowPlaying.sliders.firstMatch), left)
+        nowPlaying.buttons["Queue"].tap()
+        XCTAssertTrue(app.collectionViews["Queue list"].staticTexts["Test Song 3"].waitForExistence(timeout: 5))
+    }
+
+    /// Songs the server converts have no length or byte ranges, and must still play and seek.
+    @MainActor func testSmallerStreamsOnCellular() throws {
+        guard app.buttons["Test Album, Test Artist"].waitForExistence(timeout: 20) else {
+            throw XCTSkip("Needs the fake server's Test Album.")
+        }
+        app.terminate()
+        app.launchArguments = ["-assumeCellular"]
+        app.launch()
+        openLibrary()
+        app.navigationBars.buttons["Settings"].tap()
+        let quality = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'On Cellular'")).firstMatch
+        XCTAssertTrue(quality.waitForExistence(timeout: 5))
+        quality.tap()
+        app.buttons["128 kbps"].tap()
+        snapshot("settings-quality")
+        app.buttons["Done"].tap()
+
+        app.tabBars.buttons["Albums"].tap()
+        open(app.buttons["Test Album, Test Artist"])
+        app.buttons["Play"].firstMatch.tap()
+        openNowPlaying()
+        let nowPlaying = app.otherElements["Now Playing"]
+        let slider = nowPlaying.sliders.firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertGreaterThan(seconds(in: slider), 1)
+        slider.adjust(toNormalizedSliderPosition: 0.8)
+        snapshot("cellular")
+        // The next song starts by itself, right after the converted one ends.
+        let before = seconds(in: slider)
+        XCTAssertTrue(
+            nowPlaying.staticTexts["Test Song 2"].waitForExistence(timeout: 12),
+            "Stayed on the first song: from \(before) to \(seconds(in: slider)), playing \(nowPlaying.buttons["Pause"].exists)"
+        )
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertGreaterThan(seconds(in: slider), 1)
+        XCTAssertLessThan(seconds(in: slider), 12)
+        XCTAssertTrue(try fakeServerLog().contains("mp3"), "The songs were not converted.")
+    }
+
+    /// What the fake server was asked for, to check what the interface does not show.
+    private func fakeServerLog() throws -> String {
+        let server = try XCTUnwrap(ProcessInfo.processInfo.environment["YAMA_TEST_SERVER"])
+        let url = try XCTUnwrap(URL(string: "\(server)/rest/testLog?u=test&p=test&f=json"))
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
     // MARK: Helpers
+
+    /// Opens an album. A tap can be lost while the library is still loading after signing in.
+    @MainActor private func open(_ album: XCUIElement) {
+        XCTAssertTrue(album.waitForExistence(timeout: 20))
+        let back = app.navigationBars.buttons["BackButton"]
+        for _ in 0..<5 where !back.exists {
+            album.tap()
+            if back.waitForExistence(timeout: 2) { break }
+        }
+        XCTAssertTrue(back.exists)
+    }
+
+    @MainActor private func openLibrary() {
+        let library = app.tabBars.buttons["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 10))
+        library.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+    }
+
+    /// The slider reports its position in seconds.
+    @MainActor private func seconds(in slider: XCUIElement) -> Double {
+        (slider.value as? String).flatMap(Double.init) ?? -1
+    }
 
     @MainActor private func signIn(server: String) {
         let address = app.textFields["Server address"]

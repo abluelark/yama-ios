@@ -65,6 +65,7 @@ struct AlbumDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { FavoriteButton(item: .album(album)) }
             ToolbarItem(placement: .topBarTrailing) {
                 DownloadButton(songs: songs, album: loaded ?? album)
             }
@@ -129,6 +130,7 @@ struct MoreIcon: View {
 }
 
 struct TrackRow: View {
+    @Environment(AppModel.self) private var model
     let song: Song
     var isCurrent = false
     var showsArtwork = false
@@ -151,6 +153,9 @@ struct TrackRow: View {
                     Text(song.artistLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                if model.favorites.contains(.song(song)) {
+                    Image(systemName: "heart.fill").font(.caption2).foregroundStyle(.tint).accessibilityLabel("Favorite")
+                }
                 if download != .none {
                     DownloadStateIcon(state: download)
                         .font(.caption)

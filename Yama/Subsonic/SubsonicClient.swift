@@ -60,6 +60,12 @@ nonisolated final class SubsonicClient: Sendable {
         url("stream", raw ? [("id", id), ("format", "raw")] : [("id", id)])
     }
 
+    /// An MP3 made by the server at `bitRate` kbit/s, or the original when that is no larger.
+    /// The server makes it on the fly, so it has no length or byte ranges; see `TranscodedStream`.
+    func transcodedStreamURL(id: String, bitRate: Int) -> URL {
+        url("stream", [("id", id), ("format", "mp3"), ("maxBitRate", String(bitRate))])
+    }
+
     // MARK: Requests
 
     private func request<Body: Decodable & Sendable>(
@@ -147,6 +153,70 @@ nonisolated final class SubsonicClient: Sendable {
             + Self.libraryFilter(musicFolderId)
         let result = try await request("search3", parameters, as: SearchBody.self).searchResult3
         return SearchResults(artists: result?.artist ?? [], albums: result?.album ?? [], songs: result?.song ?? [])
+    }
+
+    // MARK: Playlists
+
+    func playlists() async throws -> [Playlist] {
+        try await request("getPlaylists", as: PlaylistsBody.self).playlists?.playlist ?? []
+    }
+
+    func playlist(id: String) async throws -> Playlist {
+        guard let playlist = try await request("getPlaylist", [("id", id)], as: PlaylistBody.self).playlist else {
+            throw SubsonicClientError(message: "The playlist was not found.")
+        }
+        return playlist
+    }
+
+    func createPlaylist(name: String) async throws -> Playlist {
+        guard let playlist = try await request("createPlaylist", [("name", name)], as: PlaylistBody.self).playlist else {
+            throw SubsonicClientError(message: "The playlist could not be created.")
+        }
+        return playlist
+    }
+
+    func renamePlaylist(id: String, to name: String) async throws {
+        _ = try await request("updatePlaylist", [("playlistId", id), ("name", name)], as: StatusBody.self)
+    }
+
+    func deletePlaylist(id: String) async throws {
+        _ = try await request("deletePlaylist", [("id", id)], as: StatusBody.self)
+    }
+
+    func addToPlaylist(id: String, songIDs: [String]) async throws {
+        // Batches keep the URL within practical limits for large selections.
+        for start in stride(from: 0, to: songIDs.count, by: 100) {
+            let batch = songIDs[start..<min(start + 100, songIDs.count)]
+            _ = try await request("updatePlaylist", [("playlistId", id)] + batch.map { ("songIdToAdd", $0) }, as: StatusBody.self)
+        }
+    }
+
+    /// Removes one song by its place in the playlist. The server counts places in its stored list,
+    /// which includes files that are missing from the library, but leaves those out of what it
+    /// returns. So this first checks that both agree, or another song could be removed instead.
+    func removeFromPlaylist(id: String, index: Int, songID: String) async throws {
+        async let stored = playlists()
+        async let current = playlist(id: id)
+        let songs = try await current.entry ?? []
+        guard songs.indices.contains(index), songs[index].id == songID else {
+            throw SubsonicClientError(message: "The playlist changed on another device. Pull to refresh and try again.")
+        }
+        guard try await stored.first(where: { $0.id == id })?.songCount == songs.count else {
+            throw SubsonicClientError(
+                message: "This playlist lists files that are missing from your library, so songs cannot be removed safely."
+            )
+        }
+        _ = try await request("updatePlaylist", [("playlistId", id), ("songIndexToRemove", String(index))], as: StatusBody.self)
+    }
+
+    // MARK: Favorites
+
+    func starred() async throws -> Starred {
+        try await request("getStarred2", as: StarredBody.self).starred2 ?? Starred()
+    }
+
+    func setStarred(_ starred: Bool, _ item: FavoriteItem) async throws {
+        _ = try await request(starred ? "star" : "unstar", [item.parameter], as: StatusBody.self)
     }
 
     /// OpenSubsonic songLyrics; an empty list when the server has none for the song.

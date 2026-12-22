@@ -6,6 +6,8 @@ struct RootView: View {
     @State private var showsNowPlaying = false
 
     var body: some View {
+        @Bindable var model = model
+        @Bindable var favorites = model.favorites
         if model.client == nil {
             ConnectView()
         } else if !model.foldersLoaded {
@@ -25,8 +27,9 @@ struct RootView: View {
                 Tab("Artists", systemImage: "music.microphone") {
                     NavigationStack { ArtistsView().toolbar { ToolbarItem(placement: .topBarLeading) { SettingsButton() } } }
                 }
-                Tab("Downloads", systemImage: "arrow.down.circle") {
-                    NavigationStack { DownloadsView().toolbar { ToolbarItem(placement: .topBarLeading) { SettingsButton() } } }
+                // Playlists, favorites, and downloads share a tab: iPhone shows at most five.
+                Tab("Library", systemImage: "music.note.list") {
+                    NavigationStack { LibraryView().toolbar { ToolbarItem(placement: .topBarLeading) { SettingsButton() } } }
                 }
                 Tab(role: .search) {
                     NavigationStack { SearchView() }
@@ -41,6 +44,18 @@ struct RootView: View {
                     .accessibilityAction(named: "Open Now Playing") { showsNowPlaying = true }
             }
             .sheet(isPresented: $showsNowPlaying) { NowPlayingView() }
+            .sheet(isPresented: Binding(get: { model.songsForPlaylist != nil }, set: { if !$0 { model.songsForPlaylist = nil } })) {
+                PlaylistPicker(songs: model.songsForPlaylist ?? [])
+            }
+            .alert(
+                "Favorite not saved",
+                isPresented: Binding(get: { favorites.changeError != nil }, set: { if !$0 { favorites.changeError = nil } }),
+                presenting: favorites.changeError
+            ) { _ in } message: { Text($0) }
+            // Hearts are optional decoration, so a failure here only leaves them empty.
+            .task(id: model.client?.config) {
+                if let client = model.client { try? await favorites.load(client: client) }
+            }
         }
     }
 }
