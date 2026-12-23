@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1458"/>
+      <stop offset="0.6" stop-color="#14102a"/>
+      <stop offset="1" stop-color="#0c0b14"/>
+    </linearGradient>
+    <clipPath id="mountains">
+      <path d="M -60 1084 L 300 540 Q 330 498 362 540 L 452 660 L 572 410 Q 604 352 638 410 L 1084 1040 L 1084 1084 Z"/>
+    </clipPath>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff6c8" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#fff6c8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <!-- stars -->
+  <g fill="#ffffff">
+    <circle cx="160" cy="170" r="6" opacity="0.9"/>
+    <circle cx="260" cy="300" r="4" opacity="0.7"/>
+    <circle cx="420" cy="140" r="5" opacity="0.8"/>
+    <circle cx="840" cy="200" r="4" opacity="0.7"/>
+    <circle cx="900" cy="380" r="6" opacity="0.9"/>
+    <circle cx="110" cy="420" r="4" opacity="0.6"/>
+  </g>
+  <!-- moon -->
+  <circle cx="790" cy="250" r="150" fill="url(#glow)"/>
+  <circle cx="790" cy="250" r="62" fill="#fff4c2"/>
+  <!-- rainbow stripes clipped to the mountains -->
+  <g clip-path="url(#mountains)"><g transform="rotate(-14 512 760)">
+    <rect x="-300" y="200" width="1700" height="390" fill="#ff3b5c"/>
+    <rect x="-300" y="590" width="1700" height="105" fill="#ff8a1f"/>
+    <rect x="-300" y="695" width="1700" height="105" fill="#ffd21f"/>
+    <rect x="-300" y="800" width="1700" height="105" fill="#34d36b"/>
+    <rect x="-300" y="905" width="1700" height="105" fill="#2f8bff"/>
+    <rect x="-300" y="1010" width="1700" height="40" fill="#8b4dff"/>
+    <rect x="-300" y="1050" width="1700" height="300" fill="#c03dff"/>
+  </g></g>
+  <!-- snow caps -->
+  <path d="M 572 410 Q 604 352 638 410 L 686 478 Q 664 462 644 484 Q 622 458 600 488 Q 580 464 532 470 Z" fill="#ffffff"/>
+  <path d="M 300 540 Q 330 498 362 540 L 398 588 Q 380 574 362 592 Q 344 572 324 592 Q 308 576 270 584 Z" fill="#ffffff"/>
+  <!-- music note rising from the peak -->
+  <g fill="#ffffff" transform="translate(600 170) rotate(8)">
+    <rect x="34" y="0" width="16" height="118" rx="8"/>
+    <path d="M 42 0 Q 92 14 104 54 Q 84 34 50 30 Z"/>
+    <ellipse cx="22" cy="118" rx="34" ry="26" transform="rotate(-20 22 118)"/>
+  </g>
+</svg>

@@ -127,15 +127,10 @@ final class Reception {
             Logger(subsystem: "com.abluelark.yama", category: "Reception").error("Audio tracks could not be loaded: \(error, privacy: .public)")
             return
         }
-        guard let track = tracks.first, let tap = ReceptionTap.make(settings: settings) else {
+        guard let track = tracks.first, AudioTap.attach(ReceptionProcessor(settings: settings), to: item, track: track) else {
             Logger(subsystem: "com.abluelark.yama", category: "Reception").error("No reception tap: \(tracks.count) audio tracks")
             return
         }
-        let parameters = AVMutableAudioMixInputParameters(track: track)
-        parameters.audioTapProcessor = tap
-        let mix = AVMutableAudioMix()
-        mix.inputParameters = [parameters]
-        item.audioMix = mix
     }
 
     /// Mutes the station and plays tuning static until `endTune`.

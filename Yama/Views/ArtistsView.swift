@@ -70,6 +70,7 @@ struct ArtistDetailView: View {
             }
         }
         .navigationTitle(artist.name)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { FavoriteButton(item: .artist(artist)) } }
         .task {
             guard albums == nil, let client = model.client else { return }
             do {

@@ -18,11 +18,14 @@ final class ImageCache {
         let key = Self.key(id, size)
         if let image = cache.object(forKey: key as NSString) { return image }
         if let task = inFlight[key] { return await task.value }
-        guard let client = AppModel.shared.client else { return nil }
+        // Downloaded albums keep their cover on the phone, for offline use.
+        let saved = AppModel.shared.downloads.coverURL(for: id)
+        let remote = AppModel.shared.client?.coverArtURL(id: id, size: size)
+        guard saved != nil || remote != nil else { return nil }
 
-        let url = client.coverArtURL(id: id, size: size)
         let task = Task<UIImage?, Never> {
-            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+            if let saved, let data = try? Data(contentsOf: saved) { return await Self.decode(data) }
+            guard let remote, let (data, _) = try? await URLSession.shared.data(from: remote) else { return nil }
             return await Self.decode(data)
         }
         inFlight[key] = task

@@ -1,0 +1,29 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    # The image with Xcode 27, which the project needs.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      # Signing settings are personal and not committed; the Simulator needs none.
+      - run: |
+          [ -f Config/Local.xcconfig ] || cp Config/Local.xcconfig.example Config/Local.xcconfig
+          xcodegen
+      - run: >
+          xcodebuild -project Yama.xcodeproj -scheme Yama
+          -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
+          test -only-testing:YamaTests CODE_SIGNING_ALLOWED=NO

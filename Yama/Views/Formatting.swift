@@ -10,4 +10,6 @@ nonisolated enum Formatting {
             ? String(format: "%d:%02d:%02d", hours, minutes, secs)
             : String(format: "%d:%02d", minutes, secs)
     }
+
+    static func songCount(_ count: Int) -> String { count == 1 ? "1 song" : "\(count) songs" }
 }

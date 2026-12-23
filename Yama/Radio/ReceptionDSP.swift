@@ -18,6 +18,11 @@ nonisolated struct Biquad {
 
     init() {}
 
+    /// Normalized coefficients (a0 = 1).
+    init(b0: Float, b1: Float, b2: Float, a1: Float, a2: Float) {
+        self.b0 = b0; self.b1 = b1; self.b2 = b2; self.a1 = a1; self.a2 = a2
+    }
+
     /// RBJ cookbook coefficients.
     init(_ kind: Kind, frequency: Float, q: Float, sampleRate: Float) {
         let omega = 2 * Float.pi * min(frequency, sampleRate * 0.45) / sampleRate
@@ -136,7 +141,7 @@ nonisolated struct CrackleSource {
 
 /// Applies a reception profile to a station's audio, inside an MTAudioProcessingTap.
 /// Used only from the tap's audio thread.
-nonisolated final class ReceptionProcessor: @unchecked Sendable {
+nonisolated final class ReceptionProcessor: AudioTapProcessor, @unchecked Sendable {
     private let settings: ReceptionSettings
     private var sampleRate: Float = 44100
     private var supported = false
@@ -174,11 +179,7 @@ nonisolated final class ReceptionProcessor: @unchecked Sendable {
     }
 
     func prepare(format: AudioStreamBasicDescription) {
-        let flags = format.mFormatFlags
-        supported = format.mFormatID == kAudioFormatLinearPCM
-            && flags & kAudioFormatFlagIsFloat != 0
-            && flags & kAudioFormatFlagIsNonInterleaved != 0
-            && format.mBitsPerChannel == 32
+        supported = AudioTap.isSupported(format)
         sampleRate = Float(format.mSampleRate > 0 ? format.mSampleRate : 44100)
         gateUp = 1 / (0.35 * sampleRate)
         gateDown = 1 / (0.06 * sampleRate)
@@ -319,39 +320,71 @@ nonisolated final class ReceptionProcessor: @unchecked Sendable {
 
 // MARK: - Audio tap
 
-nonisolated enum ReceptionTap {
-    static func make(settings: ReceptionSettings) -> MTAudioProcessingTap? {
-        let processor = ReceptionProcessor(settings: settings)
+/// Processes a player item's decoded audio in place, on the item's audio thread.
+nonisolated protocol AudioTapProcessor: AnyObject, Sendable {
+    func prepare(format: AudioStreamBasicDescription)
+    func process(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int)
+}
+
+nonisolated enum AudioTap {
+    /// An MTAudioProcessingTap that owns `processor` until the tap is finalized.
+    static func make(_ processor: any AudioTapProcessor) -> MTAudioProcessingTap? {
+        let box = Unmanaged.passRetained(ProcessorBox(processor))
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
-            clientInfo: Unmanaged.passRetained(processor).toOpaque(),
+            clientInfo: box.toOpaque(),
             init: { _, clientInfo, storage in
                 storage.pointee = clientInfo
             },
             finalize: { tap in
-                Unmanaged<ReceptionProcessor>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release()
+                Unmanaged<ProcessorBox>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release()
             },
             prepare: { tap, _, format in
-                Unmanaged<ReceptionProcessor>.fromOpaque(MTAudioProcessingTapGetStorage(tap))
-                    .takeUnretainedValue()
+                Unmanaged<ProcessorBox>.fromOpaque(MTAudioProcessingTapGetStorage(tap))
+                    .takeUnretainedValue().processor
                     .prepare(format: format.pointee)
             },
             unprepare: nil,
             process: { tap, frameCount, _, bufferList, frameCountOut, flagsOut in
                 guard MTAudioProcessingTapGetSourceAudio(tap, frameCount, bufferList, flagsOut, nil, frameCountOut) == noErr
                 else { return }
-                Unmanaged<ReceptionProcessor>.fromOpaque(MTAudioProcessingTapGetStorage(tap))
-                    .takeUnretainedValue()
+                Unmanaged<ProcessorBox>.fromOpaque(MTAudioProcessingTapGetStorage(tap))
+                    .takeUnretainedValue().processor
                     .process(UnsafeMutableAudioBufferListPointer(bufferList), frames: Int(frameCountOut.pointee))
             }
         )
         var tap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
         guard status == noErr else {
-            Unmanaged<ReceptionProcessor>.fromOpaque(callbacks.clientInfo!).release()
+            box.release()
             return nil
         }
         return tap
+    }
+
+    /// Routes `track` of `item` through `processor`.
+    @MainActor static func attach(_ processor: any AudioTapProcessor, to item: AVPlayerItem, track: AVAssetTrack) -> Bool {
+        guard let tap = make(processor) else { return false }
+        let parameters = AVMutableAudioMixInputParameters(track: track)
+        parameters.audioTapProcessor = tap
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = [parameters]
+        item.audioMix = mix
+        return true
+    }
+
+    /// Whether the processor can work on this format: 32-bit float, one buffer per channel.
+    static func isSupported(_ format: AudioStreamBasicDescription) -> Bool {
+        let flags = format.mFormatFlags
+        return format.mFormatID == kAudioFormatLinearPCM
+            && flags & kAudioFormatFlagIsFloat != 0
+            && flags & kAudioFormatFlagIsNonInterleaved != 0
+            && format.mBitsPerChannel == 32
+    }
+
+    private final class ProcessorBox {
+        let processor: any AudioTapProcessor
+        init(_ processor: any AudioTapProcessor) { self.processor = processor }
     }
 }
 

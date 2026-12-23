@@ -32,6 +32,7 @@ struct MiniPlayer: View {
 }
 
 struct NowPlayingView: View {
+    @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
     @State private var scrubPosition: Double?
     @State private var showsQueue = false
@@ -68,7 +69,10 @@ struct NowPlayingView: View {
             HStack {
                 AirPlayButton().frame(width: 44, height: 44)
                 Spacer()
-                if !player.isRadio {
+                if !player.isRadio, let song = player.currentSong {
+                    FavoriteButton(item: .song(song)).labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
+                        .foregroundStyle(model.favorites.contains(.song(song)) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    Spacer()
                     Button { showsQueue = true } label: {
                         Image(systemName: "list.bullet").font(.title3).frame(width: 44, height: 44)
                     }
